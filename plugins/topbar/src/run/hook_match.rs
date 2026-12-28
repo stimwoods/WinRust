@@ -73,6 +73,22 @@ pub(super) fn step_injected_gesture(
     }
 }
 
+/// A Win press or release is standalone only when no other modifier is held.
+pub(super) fn win_alone_with_modifiers(mods: u32) -> bool {
+    mods & (sc::MOD_CONTROL | sc::MOD_SHIFT | sc::MOD_ALT) == 0
+}
+
+#[test]
+fn lone_win_excludes_other_modifiers() {
+    for mods in [0, sc::MOD_WIN] {
+        assert!(win_alone_with_modifiers(mods));
+    }
+    for mods in [sc::MOD_CONTROL, sc::MOD_SHIFT, sc::MOD_ALT,
+        sc::MOD_WIN | sc::MOD_CONTROL, sc::MOD_WIN | sc::MOD_SHIFT, sc::MOD_WIN | sc::MOD_ALT] {
+        assert!(!win_alone_with_modifiers(mods));
+    }
+}
+
 /// Ctrl+Esc and nothing else held (Ctrl+Shift+Esc is the Task Manager), unless the user gave it to an action of their own.
 pub(super) fn ctrl_esc_start(table: &sc::Table, mods: u32, vk: u32) -> bool {
     mods == sc::MOD_CONTROL && vk == VK_ESCAPE as u32 && !sc::ALL.iter().any(|a| a.global() && table[*a as usize].matches(mods, vk))

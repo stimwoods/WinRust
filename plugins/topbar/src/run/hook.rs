@@ -2,7 +2,7 @@
 
 use super::*;
 use super::desktops::lock_pressed;
-use super::hook_match::{InjectedAction, held_after, match_touchpad_gesture, step_injected_gesture, volume_key};
+use super::hook_match::{InjectedAction, held_after, match_touchpad_gesture, step_injected_gesture, volume_key, win_alone_with_modifiers};
 use super::hook_shortcuts::handle_shortcuts;
 use super::synth::{
     dispatch_touchpad_gesture, mask_injected_win_release, note_suppress, queue_alt_up, queue_enter_switch, queue_mask,
@@ -230,12 +230,17 @@ pub(crate) unsafe extern "system" fn kb_hook(n: i32, w: WPARAM, l: LPARAM) -> LR
                 if !start.is_null() && GetForegroundWindow() != start && PostMessageW(start, WM_KEYDOWN, VK_ESCAPE as usize, 0) != 0 { SWALLOWED_KEYS.with_borrow_mut(|keys| if !keys.contains(&k.vkCode) { keys.push(k.vkCode); }); return 1; }
             }
             if win_bit != 0 {
+                // Never open Start while another modifier is still held on Win release.
+                if !down && !win_alone_with_modifiers(held_mods(k)) {
+                    WIN_ALONE.store(false, Relaxed);
+                }
                 if down {
                     let already_down = prev_win & win_bit != 0;
                     if !already_down {
                         // Clear any stale bit left behind by Win+L switching straight to the Secure Desktop.
                         SWALLOWED_WIN.fetch_and(!win_bit, Relaxed);
-                        WIN_ALONE.store(true, Relaxed);
+                        // A modifier can already be held when Win goes down (e.g. Wispr Flow Ctrl+Win).
+                        WIN_ALONE.store(prev_win == 0 && win_alone_with_modifiers(held_mods(k)), Relaxed);
                     }
                     if SWALLOWED_WIN.load(Relaxed) & win_bit != 0 {
                         return 1;
