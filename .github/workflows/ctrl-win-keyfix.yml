@@ -1,0 +1,34 @@
+name: Ctrl-Win taskbar fix
+on:
+  push:
+    branches: ['fix/ctrl-win-start-v0.9.0']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-topbar:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust stable
+        run: |
+          rustup update stable
+          rustup default stable
+          rustc --version
+          cargo --version
+      - name: Check and test topbar
+        run: |
+          cargo clippy --locked -p topbar --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p topbar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build topbar
+        run: cargo build --locked --release -p topbar
+      - name: Hash the executable
+        run: Get-FileHash -Algorithm SHA256 target/release/topbar.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: topbar-v0.9.0-ctrl-win-fix-x64
+          path: target/release/topbar.exe
+          if-no-files-found: error
